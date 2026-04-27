@@ -1,0 +1,34 @@
+Content Broadcasting System - Architecture Notes
+
+1. Authentication & RBAC Flow
+- Implemented state-less authentication using JSON Web Tokens (JWT).
+- Passwords are securely hashed using bcrypt before storing in PostgreSQL.
+- Two layers of middleware are used: 
+  a) authenticateToken: Verifies the JWT signature.
+  b) authorizeRole: Checks the decoded payload to ensure Strict Separation of Concerns (e.g., Teachers cannot approve content, Principals cannot upload).
+
+2. Subject-Based System Design
+- Content is grouped logically by a 'subject' column.
+- The 'content_slots' and 'content_schedule' tables manage the rotation independent of other subjects. 
+- The public API uses the subject from the URL parameter (case-insensitive) to filter active content.
+
+3. Upload Handling Approach
+- Used 'multer' middleware to handle 'multipart/form-data'.
+- Strict file validation is applied before processing (only JPG, PNG, GIF allowed, max size 10MB).
+- Files are saved to local storage ('src/uploads/'), and their relative paths are stored in the database.
+
+4. Approval Workflow Design
+- Content initial state is always 'pending'.
+- Only the Principal role can transition the state to 'approved' or 'rejected'.
+- A mandatory 'rejection_reason' field is enforced via the controller if the Principal rejects the content.
+
+5. Scheduling & Rotation Logic (Core Engine)
+- To ensure high scalability and avoid memory-heavy background jobs (like setInterval/cron), I implemented a Request-Driven mathematical approach.
+- When the public API is hit, the system calculates the total cycle duration of all currently approved and valid content for that subject.
+- It calculates 'minutesSinceEpoch % totalCycleDuration' to find the exact current minute within the rotation cycle.
+- This accurately determines which content block should be active at that exact second, without needing continuous server processing.
+
+6. Database Design Decisions
+- Used PostgreSQL with relational integrity (Foreign Keys).
+- Database operations involving multiple tables (e.g., uploading content and creating a schedule) are wrapped in SQL Transactions (BEGIN, COMMIT, ROLLBACK) to ensure ACID properties and prevent orphan data if a crash occurs.
+- Used connection pooling (pg Pool) instead of single clients to handle multiple concurrent student requests efficiently.
